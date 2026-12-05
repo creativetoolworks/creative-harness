@@ -1,0 +1,11 @@
+node_modules/
+.pnpm-store/
+dist/
+examples/
+.DS_Store
+.creative-harness/
+**/.creative-harness/
+**/.godot/
+*.tmp.png
+*.translation
+*.csv.import

@@ -1,0 +1,5 @@
+id,role,size,anchor,default_path,neon_path,license
+player,playable character sprite,32x32,center,assets/skins/default/player.png,assets/skins/neon/player.png,CC0-1.0
+coin,collectible pickup sprite,24x24,center,assets/skins/default/coin.png,assets/skins/neon/coin.png,CC0-1.0
+hazard,patrolling enemy sprite,32x32,center,assets/skins/default/hazard.png,assets/skins/neon/hazard.png,CC0-1.0
+wall,arena boundary block,32x32,center,assets/skins/default/wall.png,assets/skins/neon/wall.png,CC0-1.0
