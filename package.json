@@ -2,6 +2,16 @@
   "name": "creative-harness",
   "version": "0.3.0",
   "description": "Deterministic verification harness, real-pixel visual probe, and remixable Godot 4 blueprint kit for Coding Agents (Codex / Claude Code).",
+  "homepage": "https://creativetoolworks.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/creativetoolworks/creative-harness.git"
+  },
+  "bugs": {
+    "url": "https://github.com/creativetoolworks/creative-harness/issues"
+  },
+  "author": "Creative Toolworks",
+  "license": "MIT",
   "type": "module",
   "files": [
     "dist/",
@@ -9,7 +19,8 @@
     "godot-kits/",
     "skills/",
     "blueprints/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "bin": {
     "creative-harness": "./dist/cli.js"
