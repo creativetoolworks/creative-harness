@@ -130,3 +130,21 @@ export interface VerifyReport {
   stderrLogPath: string;
   summary: string;
 }
+
+export interface SuiteVerifyReport {
+  ok: boolean;
+  suiteId: string;
+  timestamp: string;
+  projectDir: string;
+  mode: 'logic' | 'visual';
+  seed: number | null;
+  durationMs: number;
+  scriptsTotal: number;
+  scriptsPassed: number;
+  scriptsFailed: number;
+  assertionsTotal: number;
+  assertionsPassed: number;
+  assertionsFailed: number;
+  runs: VerifyReport[];
+  summary: string;
+}

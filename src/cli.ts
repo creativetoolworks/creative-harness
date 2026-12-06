@@ -4,14 +4,14 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildAssetPreviewSheet, runAssetPrep, type AnchorMode } from './asset-prep.js';
 import { runDoctor } from './doctor.js';
-import { runVerify } from './verify.js';
+import { runVerify, runVerifySuite } from './verify.js';
 
 function printHelp(): void {
-  console.log(`creative-harness v0.1.0 — Deterministic Godot 4 verification & asset polish harness for Coding Agents
+  console.log(`creative-harness v0.2.0 — Deterministic Godot 4 verification & asset polish harness for Coding Agents
 
 Usage:
   creative-harness doctor [--skip-pixel-probe] [--json]
-  creative-harness verify [project-dir] [--mode logic|visual] [--test res://tests/verify_main.gd] [--renderer <method>] [--timeout <ms>] [--out <dir>] [--skip-cold-import] [--keep-work] [--json]
+  creative-harness verify [project-dir] [--mode logic|visual] [--test res://tests/verify_main.gd | --suite] [--seed <int>] [--renderer <method>] [--timeout <ms>] [--out <dir>] [--skip-cold-import] [--keep-work] [--json]
   creative-harness asset prep <input> --out <output.png> [--size WxH] [--anchor center|bottom-center|top-center] [--pad <px>] [--tolerance <n>] [--feather <n>] [--no-key] [--sheet <preview.png>] [--json]
   creative-harness asset sheet <dir-or-files...> --out <sheet.png> [--json]
 
@@ -96,6 +96,8 @@ function main(): void {
         options: {
           mode: { type: 'string', default: 'visual' },
           test: { type: 'string' },
+          suite: { type: 'boolean', default: false },
+          seed: { type: 'string' },
           out: { type: 'string' },
           timeout: { type: 'string' },
           renderer: { type: 'string' },
@@ -130,10 +132,60 @@ function main(): void {
       return;
     }
 
+    let seed: number | undefined;
+    if (values.seed !== undefined) {
+      if (!/^-?\d+$/.test(values.seed)) {
+        failUsage(`Invalid --seed '${values.seed}'. Expected an exact base-10 integer.`, Boolean(values.json));
+        return;
+      }
+      const parsedSeed = Number(values.seed);
+      if (!Number.isSafeInteger(parsedSeed)) {
+        failUsage(
+          `Invalid --seed '${values.seed}'. Seed must be within JavaScript safe integer range.`,
+          Boolean(values.json)
+        );
+        return;
+      }
+      seed = parsedSeed;
+    }
+
+    if (values.suite && values.test) {
+      failUsage('Cannot combine --suite with --test.', Boolean(values.json));
+      return;
+    }
+
+    if (values.suite) {
+      const suiteReport = runVerifySuite({
+        projectDir,
+        mode,
+        seed,
+        outRoot: values.out,
+        timeoutMs,
+        renderer: values.renderer,
+        skipColdImport: values['skip-cold-import'],
+        keepWorkProject: values['keep-work'],
+      });
+
+      if (values.json) {
+        console.log(JSON.stringify(suiteReport, null, 2));
+      } else {
+        console.log(`${suiteReport.summary}`);
+        console.log(`  suiteId:     ${suiteReport.suiteId}`);
+        if (suiteReport.seed !== null) console.log(`  seed:        ${suiteReport.seed}`);
+        for (const r of suiteReport.runs) {
+          console.log(`  [${r.ok ? 'PASS' : 'FAIL'}] ${r.testScript} — ${r.summary}`);
+          if (r.contactSheetPath) console.log(`    sheet: ${r.contactSheetPath}`);
+        }
+      }
+      process.exitCode = suiteReport.ok ? 0 : 1;
+      return;
+    }
+
     const report = runVerify({
       projectDir,
       mode,
       testScript: values.test,
+      seed,
       outRoot: values.out,
       timeoutMs,
       renderer: values.renderer,

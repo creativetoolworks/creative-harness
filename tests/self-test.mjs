@@ -285,6 +285,38 @@ func run(h) -> void:
     'asset sheet generates checkerboard QC contact sheet'
   );
 
+  // 15. Multi-script suite runner + deterministic --seed
+  const suiteRes = runCli([
+    'verify',
+    path.join(ROOT, 'blueprints', 'coin-dash-2d'),
+    '--suite',
+    '--mode',
+    'logic',
+    '--seed',
+    '42',
+    '--out',
+    path.join(tmpRoot, 'bp-suite'),
+    '--json',
+  ]);
+  totalTests += 1;
+  assert(
+    suiteRes.status === 0 &&
+      suiteRes.json?.ok === true &&
+      suiteRes.json?.seed === 42 &&
+      suiteRes.json?.scriptsTotal === 2 &&
+      suiteRes.json?.scriptsPassed === 2 &&
+      suiteRes.json?.assertionsPassed === 19,
+    `verify --suite --seed 42 runs all 2 blueprint scripts and aggregates 19/19 assertions`
+  );
+
+  // 16. Adversarial: unsafe --seed outside JS safe integer range is rejected cleanly with exit code 2
+  const badSeed = runCli(['verify', path.join(ROOT, 'blueprints', 'coin-dash-2d'), '--mode', 'logic', '--seed', '9007199254740993', '--json']);
+  totalTests += 1;
+  assert(
+    badSeed.status === 2 && badSeed.json?.ok === false && badSeed.json?.errorCode === 'INVALID_USAGE',
+    'unsafe --seed 9007199254740993 is rejected cleanly with exit code 2'
+  );
+
   console.log(`\nALL ${totalTests} SELF-TESTS PASSED!`);
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err));

@@ -3,6 +3,7 @@ extends RefCounted
 var run_id := ""
 var out_dir := ""
 var mode := "logic"
+var seed_value := -1
 var tree: SceneTree
 var tick := 0
 
@@ -12,6 +13,8 @@ var engine_errors: Array = []
 var pending_captures := 0
 
 var _frame_seq := 0
+var _held_mouse_mask: int = 0
+var _held_actions: Dictionary = {}
 
 func _append_event(event_type: String, payload: Dictionary) -> void:
 	if out_dir == "":
@@ -99,6 +102,30 @@ func set_time_scale(scale: float) -> void:
 	var s := clampf(scale, 0.25, 16.0)
 	Engine.time_scale = s
 	Engine.max_physics_steps_per_frame = clampi(int(ceil(s * 8.0)), 8, 64)
+
+func set_seed(val: int) -> void:
+	seed_value = val
+	seed(val)
+
+func reload_current_scene(wait_ticks_after: int = 4) -> bool:
+	if tree == null:
+		return false
+	var err := tree.reload_current_scene()
+	if err != OK:
+		engine_errors.append("reload_current_scene failed (err=%d)" % err)
+		return false
+	await wait_frames(3)
+	await wait_ticks(maxi(1, wait_ticks_after))
+	return true
+
+func get_perf_stats() -> Dictionary:
+	return {
+		"fps": snapped(Performance.get_monitor(Performance.TIME_FPS), 0.1),
+		"frameTimeMs": snapped(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.01),
+		"objectCount": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"nodeCount": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"orphanNodes": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+	}
 
 func wait_until_and_press(predicate: Callable, action_name: String, max_ticks: int = 240, hold_ticks: int = 3) -> bool:
 	var matched := await wait_until(predicate, max_ticks)
@@ -324,6 +351,93 @@ func hold_action(action_name: String, ticks: int) -> void:
 
 func press_action(action_name: String, hold_ticks: int = 3) -> void:
 	await hold_action(action_name, hold_ticks)
+
+func _button_mask_for(button_index: int) -> int:
+	match button_index:
+		MOUSE_BUTTON_LEFT:
+			return MOUSE_BUTTON_MASK_LEFT
+		MOUSE_BUTTON_RIGHT:
+			return MOUSE_BUTTON_MASK_RIGHT
+		MOUSE_BUTTON_MIDDLE:
+			return MOUSE_BUTTON_MASK_MIDDLE
+		MOUSE_BUTTON_XBUTTON1:
+			return MOUSE_BUTTON_MASK_MB_XBUTTON1
+		MOUSE_BUTTON_XBUTTON2:
+			return MOUSE_BUTTON_MASK_MB_XBUTTON2
+		_:
+			return 0
+
+func hold_actions(action_names: Array, ticks: int) -> void:
+	for a in action_names:
+		var name_str := str(a)
+		var prev := int(_held_actions.get(name_str, 0))
+		_held_actions[name_str] = prev + 1
+		if prev == 0:
+			Input.action_press(name_str)
+			var ev_down := InputEventAction.new()
+			ev_down.action = name_str
+			ev_down.pressed = true
+			Input.parse_input_event(ev_down)
+	await wait_ticks(maxi(1, ticks))
+	for a in action_names:
+		var name_str := str(a)
+		var next := maxi(0, int(_held_actions.get(name_str, 1)) - 1)
+		_held_actions[name_str] = next
+		if next == 0:
+			Input.action_release(name_str)
+			var ev_up := InputEventAction.new()
+			ev_up.action = name_str
+			ev_up.pressed = false
+			Input.parse_input_event(ev_up)
+	await wait_ticks(1)
+
+func move_mouse_to(pos: Vector2) -> void:
+	var vp := tree.root.get_viewport()
+	if vp == null:
+		return
+	if vp is Window:
+		vp.notification(Window.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+		vp.notification(Window.NOTIFICATION_WM_MOUSE_ENTER)
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	motion.button_mask = _held_mouse_mask
+	vp.push_input(motion, true)
+	await wait_frames(1)
+
+func hold_mouse_button(pos: Vector2, ticks: int, button_index: int = MOUSE_BUTTON_LEFT) -> void:
+	var vp := tree.root.get_viewport()
+	if vp == null:
+		return
+	if vp is Window:
+		vp.notification(Window.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+		vp.notification(Window.NOTIFICATION_WM_MOUSE_ENTER)
+	var bit := _button_mask_for(button_index)
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	motion.button_mask = _held_mouse_mask
+	vp.push_input(motion, true)
+
+	_held_mouse_mask |= bit
+	var down := InputEventMouseButton.new()
+	down.button_index = button_index
+	down.button_mask = _held_mouse_mask
+	down.pressed = true
+	down.position = pos
+	down.global_position = pos
+	vp.push_input(down, true)
+	await wait_ticks(maxi(1, ticks))
+
+	_held_mouse_mask &= ~bit
+	var up := InputEventMouseButton.new()
+	up.button_index = button_index
+	up.button_mask = _held_mouse_mask
+	up.pressed = false
+	up.position = pos
+	up.global_position = pos
+	vp.push_input(up, true)
+	await wait_frames(1)
 
 func _sanitize_label(label: String) -> String:
 	var out := ""

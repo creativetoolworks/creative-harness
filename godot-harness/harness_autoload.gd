@@ -3,6 +3,7 @@ extends Node
 const HarnessAPI = preload("res://.creative_harness_runtime/harness_api.gd")
 
 class _HarnessLogger extends Logger:
+	var _mutex := Mutex.new()
 	var errors: Array = []
 
 	func _log_error(
@@ -23,7 +24,15 @@ class _HarnessLogger extends Logger:
 			var bt_text := script_backtraces[0].format(0, 4).strip_edges()
 			if bt_text != "":
 				msg += " | " + bt_text.replace("\n", " <- ")
+		_mutex.lock()
 		errors.append(msg)
+		_mutex.unlock()
+
+	func snapshot_errors() -> Array:
+		_mutex.lock()
+		var copy := errors.duplicate()
+		_mutex.unlock()
+		return copy
 
 var _api
 var _logger: _HarnessLogger
@@ -32,6 +41,8 @@ var _run_id := ""
 var _out_dir := ""
 var _test_path := ""
 var _mode := "logic"
+var _seed := -1
+var _has_seed := false
 var _collision_debug := false
 var _orig_time_scale := 1.0
 var _orig_max_physics_steps := 8
@@ -49,6 +60,11 @@ func _ready() -> void:
 			_test_path = a.substr("--ch-test=".length())
 		elif a.begins_with("--ch-mode="):
 			_mode = a.substr("--ch-mode=".length())
+		elif a.begins_with("--ch-seed="):
+			var raw_seed := a.substr("--ch-seed=".length())
+			if raw_seed.is_valid_int():
+				_seed = raw_seed.to_int()
+				_has_seed = true
 		elif a == "--ch-collision-debug":
 			_collision_debug = true
 
@@ -63,6 +79,8 @@ func _ready() -> void:
 	_api.out_dir = _out_dir
 	_api.mode = _mode
 	_api.tree = get_tree()
+	if _has_seed:
+		_api.set_seed(_seed)
 
 	# In --headless mode, Dummy DisplayServer hardcodes root Window size to (100, 100),
 	# which causes Godot's GUI router to drop any click outside 0..100.
@@ -105,6 +123,22 @@ func _run_test_suite() -> void:
 	await instance.run(_api)
 	await _finalize_and_quit(true)
 
+func _stop_all_audio(node: Node) -> void:
+	if node is AudioStreamPlayer:
+		var ap := node as AudioStreamPlayer
+		ap.stop()
+		ap.stream = null
+	elif node is AudioStreamPlayer2D:
+		var ap2 := node as AudioStreamPlayer2D
+		ap2.stop()
+		ap2.stream = null
+	elif node is AudioStreamPlayer3D:
+		var ap3 := node as AudioStreamPlayer3D
+		ap3.stop()
+		ap3.stream = null
+	for child in node.get_children():
+		_stop_all_audio(child)
+
 func _finalize_and_quit(finished_cleanly: bool) -> void:
 	Engine.time_scale = _orig_time_scale
 	Engine.max_physics_steps_per_frame = _orig_max_physics_steps
@@ -114,11 +148,17 @@ func _finalize_and_quit(finished_cleanly: bool) -> void:
 		await get_tree().process_frame
 		wait_guard += 1
 
+	# Quiesce game scene first so callbacks cannot restart audio while draining AudioServer
+	get_tree().paused = true
+	_stop_all_audio(get_tree().root)
+	OS.delay_msec(85)
+	await get_tree().process_frame
+
 	var all_errors: Array = []
 	for e in _api.engine_errors:
 		all_errors.append(e)
 	if _logger != null:
-		for le in _logger.errors:
+		for le in _logger.snapshot_errors():
 			all_errors.append(le)
 
 	var passed_count := 0

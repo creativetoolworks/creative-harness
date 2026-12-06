@@ -33,13 +33,8 @@ static func spawn_burst(
 	grad.set_color(1, Color(color_end.r, color_end.g, color_end.b, 0.0))
 	p.color_ramp = grad
 	parent.add_child(p)
+	p.finished.connect(p.queue_free)
 	p.emitting = true
-	# Auto-free after lifetime + small buffer
-	var timer := parent.get_tree().create_timer(lifetime + 0.35)
-	timer.timeout.connect(func():
-		if is_instance_valid(p):
-			p.queue_free()
-	)
 	return p
 
 static func pop_scale(node: Node2D, peak: float = 1.24, duration: float = 0.22) -> void:

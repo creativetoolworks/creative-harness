@@ -12,6 +12,7 @@ import type {
   ColdImportResult,
   ContactSheetInfo,
   HarnessAssertion,
+  SuiteVerifyReport,
   VerifyReport,
 } from './types.js';
 
@@ -22,6 +23,7 @@ export interface VerifyOptions {
   projectDir: string;
   mode: 'logic' | 'visual';
   testScript?: string;
+  seed?: number;
   outRoot?: string;
   timeoutMs?: number;
   renderer?: string;
@@ -120,8 +122,8 @@ function injectAutoloadSection(projectGodotContent: string, autoloadEntry: strin
   }
 
   if (autoloadHeaderIdx >= 0) {
-    const targetIdx = insertIdx >= 0 ? insertIdx : lines.length;
-    lines.splice(targetIdx, 0, autoloadEntry);
+    // Insert right after [autoload] so CreativeHarness seeds RNG and attaches Logger BEFORE project autoloads
+    lines.splice(autoloadHeaderIdx + 1, 0, autoloadEntry);
     return lines.join('\n');
   }
 
@@ -260,6 +262,7 @@ export function runVerify(options: VerifyOptions): VerifyReport {
   if (resolvedTestForRepro) reproArgv.push('--test', resolvedTestForRepro);
   else if (options.testScript) reproArgv.push('--test', options.testScript);
   if (options.timeoutMs !== undefined) reproArgv.push('--timeout', String(options.timeoutMs));
+  if (options.seed !== undefined) reproArgv.push('--seed', String(options.seed));
   if (options.renderer) reproArgv.push('--renderer', options.renderer);
   if (options.skipColdImport) reproArgv.push('--skip-cold-import');
   reproArgv.push('--json');
@@ -412,6 +415,9 @@ export function runVerify(options: VerifyOptions): VerifyReport {
       `--ch-test=${resolvedTestForRepro}`,
       `--ch-mode=${options.mode}`
     );
+    if (options.seed !== undefined) {
+      godotArgs.push(`--ch-seed=${options.seed}`);
+    }
 
     const execRes = spawnSync(godot.path, godotArgs, {
       encoding: 'utf8',
@@ -697,4 +703,87 @@ export function runVerify(options: VerifyOptions): VerifyReport {
       fs.rmSync(tempWorkRoot, { recursive: true, force: true });
     }
   }
+}
+
+export function discoverSuiteScripts(projectDir: string): string[] {
+  const scripts: string[] = [];
+  for (const sub of ['tests', 'test']) {
+    const dir = path.join(projectDir, sub);
+    if (!fs.existsSync(dir)) continue;
+    const files = fs
+      .readdirSync(dir)
+      .filter((f) => f.startsWith('verify_') && f.endsWith('.gd'))
+      .sort();
+    for (const f of files) {
+      scripts.push(`res://${sub}/${f}`);
+    }
+  }
+  return scripts;
+}
+
+export function runVerifySuite(options: Omit<VerifyOptions, 'testScript'>): SuiteVerifyReport {
+  const start = Date.now();
+  const projectDir = path.resolve(options.projectDir);
+  const suiteId = `suite-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${crypto.randomBytes(3).toString('hex')}`;
+  const scripts = discoverSuiteScripts(projectDir);
+  const outRoot = options.outRoot
+    ? path.resolve(options.outRoot)
+    : path.join(projectDir, '.creative-harness', 'suites', suiteId);
+  fs.mkdirSync(outRoot, { recursive: true });
+
+  const runs: VerifyReport[] = [];
+  for (let i = 0; i < scripts.length; i++) {
+    const script = scripts[i]!;
+    const report = runVerify({
+      ...options,
+      projectDir,
+      testScript: script,
+      outRoot,
+      skipColdImport: options.skipColdImport,
+    });
+    runs.push(report);
+    // Fail fast if project fails cold import (every subsequent script would hit the exact same import error)
+    if (report.failedPhase === 'cold_import') {
+      break;
+    }
+  }
+
+  const scriptsTotal = scripts.length;
+  const scriptsExecuted = runs.length;
+  const scriptsPassed = runs.filter((r) => r.ok).length;
+  const scriptsFailed = runs.filter((r) => !r.ok).length;
+  const scriptsSkipped = scriptsTotal - scriptsExecuted;
+  const assertionsTotal = runs.reduce((acc, r) => acc + r.assertionsTotal, 0);
+  const assertionsPassed = runs.reduce((acc, r) => acc + r.assertionsPassed, 0);
+  const assertionsFailed = runs.reduce((acc, r) => acc + r.assertionsFailed, 0);
+  const ok = scriptsTotal > 0 && scriptsFailed === 0 && scriptsSkipped === 0;
+  const summary =
+    scriptsTotal === 0
+      ? `FAIL: No verify_*.gd scripts found under ${projectDir}/tests`
+      : ok
+        ? `SUITE PASS (${scriptsPassed}/${scriptsTotal} scripts, ${assertionsPassed}/${assertionsTotal} assertions, mode=${options.mode})`
+        : scriptsSkipped > 0
+          ? `SUITE FAIL (${scriptsPassed}/${scriptsTotal} passed, ${scriptsFailed} failed, ${scriptsSkipped} skipped after cold_import failure)`
+          : `SUITE FAIL (${scriptsPassed}/${scriptsTotal} scripts passed, ${assertionsFailed} assertion failure(s))`;
+
+  const suiteReport: SuiteVerifyReport = {
+    ok,
+    suiteId,
+    timestamp: new Date().toISOString(),
+    projectDir,
+    mode: options.mode,
+    seed: options.seed ?? null,
+    durationMs: Date.now() - start,
+    scriptsTotal,
+    scriptsPassed,
+    scriptsFailed,
+    assertionsTotal,
+    assertionsPassed,
+    assertionsFailed,
+    runs,
+    summary,
+  };
+  fs.writeFileSync(path.join(outRoot, `suite_${suiteId}.json`), JSON.stringify(suiteReport, null, 2), 'utf8');
+  fs.writeFileSync(path.join(outRoot, 'suite_report.json'), JSON.stringify(suiteReport, null, 2), 'utf8');
+  return suiteReport;
 }

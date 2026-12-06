@@ -27,12 +27,17 @@ creative-harness verify <project-dir> --mode logic --json
 # 3. Full visual check (real renderer frames, collision overlay, and contact sheet)
 creative-harness verify <project-dir> --mode visual --json
 
-# 4. Studio-grade sprite cutout, defringe, anchor-fit, and checkerboard QC
+# 4. Run full multi-script test suite with deterministic seed
+creative-harness verify <project-dir> --suite --mode logic --seed 42 --json
+
+# 5. Studio-grade sprite cutout, defringe, anchor-fit, and checkerboard QC
 creative-harness asset prep <raw-image> --out assets/sprites/hero.png --size 128x128 --anchor bottom-center --json
 creative-harness asset sheet assets/sprites --out previews/asset_sheet.png --json
 
 # Optional flags:
 #   --test res://tests/verify_custom.gd   Run a specific native Godot test script
+#   --suite                               Discover and run all tests/verify_*.gd scripts
+#   --seed 42                             Inject deterministic RNG seed before test starts
 #   --renderer gl_compatibility           Override project's configured renderer
 #   --timeout 60000                       Override timeout (ms)
 #   --out <dir>                           Write run artifacts to custom directory
@@ -65,8 +70,9 @@ func run(h) -> void:
 
 ## Harness API (`h`) Quick Reference
 
-- **Timing & Scenes**: `await h.wait_ticks(n)`, `await h.wait_frames(n)`, `await h.wait_until(pred, max_ticks)`, `await h.wait_for_scene("level1.tscn", max_ticks)`, `h.set_time_scale(scale)` (auto-resets to `1.0` on exit)
-- **Input**: `await h.click_control(selector)`, `await h.hold_action(action, ticks)`, `await h.press_action(action, hold_ticks)`, `await h.wait_until_and_press(pred, action, max_ticks)`
+- **Timing & Scenes**: `await h.wait_ticks(n)`, `await h.wait_frames(n)`, `await h.wait_until(pred, max_ticks)`, `await h.wait_for_scene("level1.tscn", max_ticks)`, `await h.reload_current_scene()`, `h.set_time_scale(scale)` (auto-resets to `1.0` on exit), `h.set_seed(val)`
+- **Input**: `await h.click_control(selector)`, `await h.move_mouse_to(pos)`, `await h.hold_mouse_button(pos, ticks, btn)`, `await h.hold_action(action, ticks)`, `await h.hold_actions(["up", "boost"], ticks)`, `await h.press_action(action, hold_ticks)`, `await h.wait_until_and_press(pred, action, max_ticks)`
+- **Performance**: `h.get_perf_stats()` (`fps`, `frameTimeMs`, `objectCount`, `nodeCount`, `orphanNodes`)
 - **Visual**: `await h.capture_frame(label, "player", allow_black=false)`, `await h.capture_collision_frame(label)`, `await h.capture_burst(label, count=3, step_frames=4)`
 - **Layout**: `h.check_ui_bounds_and_overlaps(["score_label", "status_label", "start_button"])`
 - **Assertions (always `await`)**: `await h.assert_eq(name, actual, expected)`, `await h.assert_true(name, cond, msg)`, `await h.assert_near(name, actual, expected, tol)`, `await h.assert_click_triggers(name, selector, expect_fn, max_ticks, state_provider)`
@@ -84,7 +90,7 @@ When `verify --json` returns `ok: false`, check `failedPhase` first:
 For any game, animation, or video meant to look refined and commercial:
 1. **Lock a Style Anchor first**: Generate/select 1 hero background or style sheet first, then generate all characters, props, and icons referencing that Style Anchor on a clean solid studio backdrop (`#FFFFFF` or `#FF00FF`) with crisp dark outlines.
 2. **Always run `creative-harness asset prep` + inspect `asset_sheet.png`**: Automatically flood-fill removes the exterior backdrop (preserving interior eye/highlight whites), defringes halos, trims & aligns to `--anchor`, and checks `clippedEdges` / `haloRatio`.
-3. **Never ship default grey Godot UI or flat `ColorRect` scenes**: Drop in `godot-kits/polish/` (`ui_theme.gd` styled panels/buttons + outlined typography, `shine_2d.gdshader` / `outline_2d.gdshader`, `fx_2d.gd` particle bursts & pop-scale juice).
+3. **Never ship default grey Godot UI or flat `ColorRect` scenes**: Drop in `godot-kits/polish/` (`ui_theme.gd` styled panels/buttons + outlined typography, `shine_2d.gdshader` / `outline_2d.gdshader` / `glow_orb.gdshader` / `arena_grid.gdshader`, `fx_2d.gd` particle bursts & pop-scale juice) and `godot-kits/audio/sfx_pool.gd` (8-channel polyphonic SFX pool with combo pitch ramp + looping BGM).
 4. **Art-Gate Checklist on `contactSheetPath`**: Before reporting done, visually verify: (a) no default grey UI, (b) crisp foreground/background separation, (c) zero white/colored cutout halo, (d) cohesive palette, (e) visible particle/motion feedback on key gameplay actions.
 
 ## Starting from Blueprint
