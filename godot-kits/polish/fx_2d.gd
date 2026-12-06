@@ -37,6 +37,22 @@ static func spawn_burst(
 	p.emitting = true
 	return p
 
+static func spawn_chain_burst(
+	parent: Node,
+	points: PackedVector2Array,
+	color_start: Color,
+	color_end: Color,
+	max_bursts: int = 8,
+	particles_each: int = 10,
+	scale_px: float = 5.5
+) -> void:
+	if parent == null or not is_instance_valid(parent) or points.is_empty():
+		return
+	var n := mini(max_bursts, points.size())
+	for i in range(n):
+		var idx := clampi(int(round(float(i) * float(points.size() - 1) / float(maxi(1, n - 1)))), 0, points.size() - 1)
+		spawn_burst(parent, points[idx], color_start, color_end, particles_each, 55.0, 190.0, 0.48, scale_px, 0.0)
+
 static func pop_scale(node: Node2D, peak: float = 1.24, duration: float = 0.22) -> void:
 	if node == null or not is_instance_valid(node):
 		return

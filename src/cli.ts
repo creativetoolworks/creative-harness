@@ -7,7 +7,7 @@ import { runDoctor } from './doctor.js';
 import { runVerify, runVerifySuite } from './verify.js';
 
 function printHelp(): void {
-  console.log(`creative-harness v0.2.0 — Deterministic Godot 4 verification & asset polish harness for Coding Agents
+  console.log(`creative-harness v0.3.0 — Deterministic Godot 4 verification & asset polish harness for Coding Agents
 
 Usage:
   creative-harness doctor [--skip-pixel-probe] [--json]
