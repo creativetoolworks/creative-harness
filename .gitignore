@@ -2,6 +2,7 @@ node_modules/
 .pnpm-store/
 dist/
 examples/
+website/
 .DS_Store
 .creative-harness/
 **/.creative-harness/
