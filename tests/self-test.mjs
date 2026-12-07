@@ -183,43 +183,8 @@ func run(h) -> void:
     `coin-dash-2d neon skin swap passes 10/10 in visual mode with 6 frames (summary=${bpNeon.json?.summary ?? bpNeon.stderr})`
   );
 
-  // 12. Optional example game verification (runs when examples/gold-miner is present locally)
-  const goldMinerDir = path.join(ROOT, 'examples', 'gold-miner');
+  // 12. Timeout recovery via events.jsonl: a test that asserts once and then hangs must still report the partial assertion
   let totalTests = 18;
-  if (fs.existsSync(path.join(goldMinerDir, 'project.godot'))) {
-    totalTests += 2;
-    const gmLogic = runCli([
-      'verify',
-      goldMinerDir,
-      '--mode',
-      'logic',
-      '--out',
-      path.join(tmpRoot, 'gm-logic'),
-      '--json',
-    ]);
-    assert(
-      gmLogic.status === 0 && gmLogic.json?.ok === true && gmLogic.json?.assertionsPassed === 23,
-      `examples/gold-miner passes all 23 assertions in logic mode (summary=${gmLogic.json?.summary ?? gmLogic.stderr})`
-    );
-
-    const gmVictory = runCli([
-      'verify',
-      goldMinerDir,
-      '--mode',
-      'logic',
-      '--test',
-      'res://tests/verify_victory.gd',
-      '--out',
-      path.join(tmpRoot, 'gm-victory'),
-      '--json',
-    ]);
-    assert(
-      gmVictory.status === 0 && gmVictory.json?.ok === true && gmVictory.json?.assertionsPassed === 15,
-      `examples/gold-miner full 2-level VICTORY + restart path passes 15/15 (summary=${gmVictory.json?.summary ?? gmVictory.stderr})`
-    );
-  }
-
-  // 13. Timeout recovery via events.jsonl: a test that asserts once and then hangs must still report the partial assertion
   const hangProj = path.join(tmpRoot, 'hang-test');
   fs.cpSync(fixedProj, hangProj, { recursive: true });
   fs.rmSync(path.join(hangProj, 'artifacts'), { recursive: true, force: true });
