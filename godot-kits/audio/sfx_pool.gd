@@ -138,6 +138,10 @@ func play_combo_sfx(
 	play_variant_combo_sfx([sfx_name], combo_window_ms, pitch_step, max_pitch, volume_db)
 
 static func _make_looping_stream(base: AudioStream) -> AudioStream:
+	if base is AudioStreamOggVorbis:
+		var ogg := (base as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+		ogg.loop = true
+		return ogg
 	if not (base is AudioStreamWAV):
 		return base
 	var wav := base as AudioStreamWAV
